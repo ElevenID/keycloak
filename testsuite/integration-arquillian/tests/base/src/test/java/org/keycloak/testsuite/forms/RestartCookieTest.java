@@ -142,6 +142,19 @@ public class RestartCookieTest extends AbstractTestRealmKeycloakTest {
     }
 
     @Test
+    public void testInvalidRestartCookieRejected() {
+        getTestingClient().server(TEST_REALM_NAME).run(session -> {
+            Assertions.assertNull(RestartLoginCookie.decryptAndDecode(session, "invalid"));
+            RestartLoginCookie cookie = new RestartLoginCookie();
+            cookie.setClientId("test-app");
+            String encoded = RestartLoginCookie.encodeAndEncrypt(session, cookie);
+            String[] parts = encoded.split("\\.", -1);
+            parts[4] = (parts[4].startsWith("A") ? "B" : "A") + parts[4].substring(1);
+            Assertions.assertNull(RestartLoginCookie.decryptAndDecode(session, String.join(".", parts)));
+        });
+    }
+
+    @Test
     public void testRestartCookieRotateAes() {
         oauth.openLoginForm();
         String restartCookie = driver.manage().getCookieNamed(RestartLoginCookie.KC_RESTART).getValue();

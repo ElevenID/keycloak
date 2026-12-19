@@ -20,22 +20,19 @@ package org.keycloak.protocol;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
-import javax.crypto.SecretKey;
 
 import org.keycloak.Token;
 import org.keycloak.TokenCategory;
 import org.keycloak.cookie.CookieProvider;
 import org.keycloak.cookie.CookieType;
-import org.keycloak.crypto.KeyUse;
-import org.keycloak.crypto.KeyWrapper;
-import org.keycloak.jose.jwe.JWE;
+import org.keycloak.crypto.InternalTokenEncryptionProvider;
+import org.keycloak.crypto.InternalTokenEncryptionProvider.Purpose;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-import org.keycloak.util.TokenUtil;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jboss.logging.Logger;
@@ -178,41 +175,19 @@ public class RestartLoginCookie implements Token {
 
     public static RestartLoginCookie decryptAndDecode(KeycloakSession session, String encodedToken) {
         try {
-            String kid = new JWE(encodedToken).getHeader().getKeyId();
-            if (kid != null) {
-                // new way using kid
-                String algAlgorithm = session.tokens().cekManagementAlgorithm(TokenCategory.INTERNAL);
-                RealmModel realm = session.getContext().getRealm();
-                KeyWrapper encKey = session.keys().getKey(realm, kid, KeyUse.ENC, algAlgorithm);
-                if (encKey == null) {
-                    return null;
-                }
-                byte[] contentBytes = TokenUtil.jweDirectVerifyAndDecode(encKey.getSecretKey(), null, encodedToken);
-                String jwt = new String(contentBytes, StandardCharsets.UTF_8);
-                return session.tokens().decode(jwt, RestartLoginCookie.class);
-            } else {
-                // decoding as before
-                String sigAlgorithm = session.tokens().signatureAlgorithm(TokenCategory.INTERNAL);
-                String algAlgorithm = session.tokens().cekManagementAlgorithm(TokenCategory.INTERNAL);
-                SecretKey encKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.ENC, algAlgorithm).getSecretKey();
-                SecretKey signKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.SIG, sigAlgorithm).getSecretKey();
-                byte[] contentBytes = TokenUtil.jweDirectVerifyAndDecode(encKey, signKey, encodedToken);
-                String jwt = new String(contentBytes, StandardCharsets.UTF_8);
-                return session.tokens().decode(jwt, RestartLoginCookie.class);
-            }
+            InternalTokenEncryptionProvider encryption = session.getProvider(InternalTokenEncryptionProvider.class);
+            byte[] content = encryption.decrypt(Purpose.RESTART_COOKIE, encodedToken);
+            return session.tokens().decode(new String(content, StandardCharsets.UTF_8), RestartLoginCookie.class);
         } catch (Exception e) {
-            // Might be the cookie from the older version
-            return session.tokens().decode(encodedToken, RestartLoginCookie.class);
+            return null;
         }
     }
 
     public static String encodeAndEncrypt(KeycloakSession session, RestartLoginCookie cookie) {
         try {
-            String algAlgorithm = session.tokens().cekManagementAlgorithm(cookie.getCategory());
-            KeyWrapper encKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.ENC, algAlgorithm);
-
+            InternalTokenEncryptionProvider encryption = session.getProvider(InternalTokenEncryptionProvider.class);
             String encodedJwt = session.tokens().encode(cookie);
-            return TokenUtil.jweDirectEncode(encKey.getKid(), encKey.getSecretKey(), null, encodedJwt.getBytes(StandardCharsets.UTF_8));
+            return encryption.encrypt(Purpose.RESTART_COOKIE, encodedJwt.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new RuntimeException("Error encoding cookie.", e);
         }
