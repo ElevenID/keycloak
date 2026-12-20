@@ -18,11 +18,10 @@
 package org.keycloak.protocol.oidc.grants.ciba.channel;
 
 import java.nio.charset.StandardCharsets;
-import javax.crypto.SecretKey;
 
 import org.keycloak.OAuth2Constants;
-import org.keycloak.crypto.Algorithm;
-import org.keycloak.crypto.KeyUse;
+import org.keycloak.crypto.InternalTokenEncryptionProvider;
+import org.keycloak.crypto.InternalTokenEncryptionProvider.Purpose;
 import org.keycloak.crypto.SignatureProvider;
 import org.keycloak.crypto.SignatureSignerContext;
 import org.keycloak.jose.jwe.JWEException;
@@ -36,7 +35,6 @@ import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oidc.grants.ciba.CibaGrantType;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.services.Urls;
-import org.keycloak.util.TokenUtil;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -60,11 +58,9 @@ public class CIBAAuthenticationRequest extends JsonWebToken {
      * @throws Exception
      */
     public static CIBAAuthenticationRequest deserialize(KeycloakSession session, String jwe) {
-        SecretKey aesKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.ENC, Algorithm.AES).getSecretKey();
-        SecretKey hmacKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.SIG, Constants.INTERNAL_SIGNATURE_ALGORITHM).getSecretKey();
-
         try {
-            byte[] contentBytes = TokenUtil.jweDirectVerifyAndDecode(aesKey, hmacKey, jwe);
+            InternalTokenEncryptionProvider encryption = session.getProvider(InternalTokenEncryptionProvider.class);
+            byte[] contentBytes = encryption.decrypt(Purpose.CIBA_AUTHENTICATION_REQUEST, jwe);
             jwe = new String(contentBytes, StandardCharsets.UTF_8);
         } catch (JWEException e) {
             throw new RuntimeException("Error decoding auth_req_id.", e);
@@ -156,10 +152,8 @@ public class CIBAAuthenticationRequest extends JsonWebToken {
             SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, Constants.INTERNAL_SIGNATURE_ALGORITHM);
             SignatureSignerContext signer = signatureProvider.signer();
             String encodedJwt = new JWSBuilder().type("JWT").jsonContent(this).sign(signer);
-            SecretKey aesKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.ENC, Algorithm.AES).getSecretKey();
-            SecretKey hmacKey = session.keys().getActiveKey(session.getContext().getRealm(), KeyUse.SIG, Constants.INTERNAL_SIGNATURE_ALGORITHM).getSecretKey();
-
-            return TokenUtil.jweDirectEncode(aesKey, hmacKey, encodedJwt.getBytes(StandardCharsets.UTF_8));
+            InternalTokenEncryptionProvider encryption = session.getProvider(InternalTokenEncryptionProvider.class);
+            return encryption.encrypt(Purpose.CIBA_AUTHENTICATION_REQUEST, encodedJwt.getBytes(StandardCharsets.UTF_8));
         } catch (JWEException e) {
             throw new RuntimeException("Error encoding auth_req_id.", e);
         }
@@ -189,3 +183,4 @@ public class CIBAAuthenticationRequest extends JsonWebToken {
         return user;
     }
 }
+

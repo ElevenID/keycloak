@@ -87,6 +87,7 @@ org.keycloak.keys.KeySpi
 org.keycloak.storage.DatastoreSpi
 org.keycloak.storage.role.RoleStorageProviderSpi
 org.keycloak.crypto.SignatureSpi
+org.keycloak.crypto.InternalTokenEncryptionSpi
 org.keycloak.crypto.ClientSignatureVerifierSpi
 org.keycloak.crypto.HashSpi
 org.keycloak.vault.VaultSpi
