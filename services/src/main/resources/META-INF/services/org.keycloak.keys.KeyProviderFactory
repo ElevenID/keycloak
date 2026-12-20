@@ -15,13 +15,4 @@
 # limitations under the License.
 #
 
-org.keycloak.keys.GeneratedHmacKeyProviderFactory
-org.keycloak.keys.GeneratedAesKeyProviderFactory
-org.keycloak.keys.GeneratedRsaKeyProviderFactory
-org.keycloak.keys.JavaKeystoreKeyProviderFactory
-org.keycloak.keys.ImportedRsaKeyProviderFactory
-org.keycloak.keys.GeneratedEcdhKeyProviderFactory
-org.keycloak.keys.GeneratedEcdsaKeyProviderFactory
-org.keycloak.keys.GeneratedRsaEncKeyProviderFactory
-org.keycloak.keys.ImportedRsaEncKeyProviderFactory
-org.keycloak.keys.GeneratedEddsaKeyProviderFactory
+# ElevenID downstream distribution: remote key providers are registered by the external provider JAR.
